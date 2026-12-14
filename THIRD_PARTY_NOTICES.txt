@@ -1,10 +1,10 @@
-NEXUS
+LARES
 THIRD-PARTY NOTICES
 Copyright (c) 2026 Yannie D. Forest. All rights reserved.
 ============================================================================
 
-Nexus's own work, and who may use it, is set out in LICENCE.txt. This file
-names the work of others that Nexus for iPhone and iPad carries, with the
+Lares' own work, and who may use it, is set out in LICENCE.txt. This file
+names the work of others that Lares for iPhone and iPad carries, with the
 licence of each; the full text of every licence named is given in part 4, as
 texts A, B, C and so on.
 
@@ -12,7 +12,7 @@ texts A, B, C and so on.
 1. THE LETTERS
 ----------------------------------------------------------------------------
 
-The page that is Nexus (nexus.html) carries, inside it, the letters its
+The page that is Lares (lares.html) carries, inside it, the letters its
 words are set in: two typefaces of others, under new names.
 
   Doc Garamond, in regular, semibold and italic: made from Cormorant,
@@ -34,18 +34,18 @@ The page carries both licence texts as well, in a note beside the letters,
 so that the letters never travel without their licence.
 
 ----------------------------------------------------------------------------
-2. WHAT NEXUS FOR IPHONE AND IPAD CARRIES
+2. WHAT LARES FOR IPHONE AND IPAD CARRIES
 ----------------------------------------------------------------------------
 
-Nexus for iPhone and iPad shows the page in the device's own web view
+Lares for iPhone and iPad shows the page in the device's own web view
 (WebKit, a part of iOS and iPadOS, which the app uses and does not carry).
-The app is built from this repository's own Swift code (nexus_ios_project),
+The app is built from this repository's own Swift code (lares_ios_project),
 against Apple's own frameworks, which are parts of iOS and iPadOS and are
 not carried. Besides the letters named in part 1, it carries no work of
 others.
 
 ----------------------------------------------------------------------------
-3. TOOLS THAT MAKE NEXUS, NOT CARRIED IN IT
+3. TOOLS THAT MAKE LARES, NOT CARRIED IN IT
 ----------------------------------------------------------------------------
 
 The app is built on GitHub's machines with Apple's Xcode and XcodeGen. These

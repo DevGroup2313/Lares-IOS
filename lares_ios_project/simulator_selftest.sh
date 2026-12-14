@@ -1,5 +1,5 @@
 #!/bin/bash
-# NEXUS  |  Copyright (c) 2026 Yannie D. Forest. All rights reserved.
+# LARES  |  Copyright (c) 2026 Yannie D. Forest. All rights reserved.
 # NO LICENCE IS GRANTED. See LICENCE.txt.
 #
 # Run by the cloud build on a Mac: build the app for the iPhone simulator,
@@ -8,7 +8,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 APP_ID="$(python3 -c "import json;print(json.load(open('../app.json')).get('app_id','com.yannieforest.nexus'))" 2>/dev/null || echo com.yannieforest.nexus)"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
-xcodebuild -project Nexus.xcodeproj -scheme Nexus -configuration Release \
+xcodebuild -project Lares.xcodeproj -scheme Lares -configuration Release \
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > sim-build.log 2>&1
 if [ $? -ne 0 ]; then
@@ -16,7 +16,7 @@ if [ $? -ne 0 ]; then
   tail -40 sim-build.log
   exit 1
 fi
-APP=build-sim/Build/Products/Release-iphonesimulator/Nexus.app
+APP=build-sim/Build/Products/Release-iphonesimulator/Lares.app
 UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devs = json.load(sys.stdin)["devices"]
@@ -36,12 +36,12 @@ xcrun simctl install "$UDID" "$APP" || { echo "::error::the app did not install 
 xcrun simctl launch --console-pty "$UDID" "$APP_ID" -nexus_selftest > selftest.log 2>&1 &
 LAUNCH=$!
 for i in $(seq 1 60); do
-  if grep -q "NEXUS_SELFTEST PAGE" selftest.log 2>/dev/null; then break; fi
+  if grep -q "LARES_SELFTEST PAGE" selftest.log 2>/dev/null; then break; fi
   sleep 3
 done
 # then the same check at other addresses, in a hidden window (from 0.8)
 for i in $(seq 1 50); do
-  if grep -q "NEXUS_SELFTEST ORIGINS" selftest.log 2>/dev/null; then break; fi
+  if grep -q "LARES_SELFTEST ORIGINS" selftest.log 2>/dev/null; then break; fi
   sleep 3
 done
 kill $LAUNCH 2>/dev/null || true
@@ -49,11 +49,11 @@ xcrun simctl terminate "$UDID" "$APP_ID" 2>/dev/null || true
 echo "---------------- what the app said ----------------"
 grep -v "^\s*$" selftest.log | tail -30
 echo "---------------------------------------------------"
-line=$(grep "NEXUS_SELFTEST PAGE" selftest.log | tail -1)
+line=$(grep "LARES_SELFTEST PAGE" selftest.log | tail -1)
 [ -n "$line" ] || { echo "::error::the app's page did not load in the simulator"; exit 1; }
-json="${line#*NEXUS_SELFTEST PAGE }"
-oline=$(grep "NEXUS_SELFTEST ORIGINS" selftest.log | tail -1)
-export NX_ORIGINS="${oline#*NEXUS_SELFTEST ORIGINS }"
+json="${line#*LARES_SELFTEST PAGE }"
+oline=$(grep "LARES_SELFTEST ORIGINS" selftest.log | tail -1)
+export NX_ORIGINS="${oline#*LARES_SELFTEST ORIGINS }"
 echo "$json" | python3 -c '
 import json, sys
 r = json.loads(sys.stdin.read().strip())
@@ -67,7 +67,7 @@ def needs(o):
             % (yes(o, "secure"), yes(o, "subtle"), yes(o, "storage"), yes(o, "aes"), o.get("ms", "?"), yes(o, "raw"), yes(o, "ecdsa"),
                yes(o, "pkcs8"), yes(o, "reimport"), yes(o, "spki"), ("; error: " + o["error"]) if o.get("error") else ""))
 cok = all(c.get(k) is True for k in need)
-ok = r.get("title") == "Nexus" and r.get("sound") and r.get("drawing") and r.get("app") == "ios" and cok
+ok = r.get("title") == "Lares" and r.get("sound") and r.get("drawing") and r.get("app") == "ios" and cok
 print("### iPhone simulator test %s" % ("passed: the page loaded inside the app, with what the sign-in needs" if ok else "FAILED"))
 print("* Title %s; sounds %s; drawings %s; told it is in the app: %s; %s characters" % (r.get("title"), r.get("sound"), r.get("drawing"), r.get("app"), r.get("chars")))
 print("* What the sign-in needs, at %s: %s" % (c.get("href", "?"), needs(c)))

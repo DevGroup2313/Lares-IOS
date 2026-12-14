@@ -1,20 +1,20 @@
-# NEXUS  |  Copyright (c) 2026 Yannie D. Forest. All rights reserved.
+# LARES  |  Copyright (c) 2026 Yannie D. Forest. All rights reserved.
 # NO LICENCE IS GRANTED. See LICENCE.txt.
 #
-# Builds Nexus for iPhone and iPad on a Mac in the cloud, tests it in the
+# Builds Lares for iPhone and iPad on a Mac in the cloud, tests it in the
 # iPhone simulator (the page must load inside the app), and puts
-# Nexus-iPhone-iPad-unsigned.ipa on this repository's Releases page. Apple
+# Lares-iPhone-iPad-unsigned.ipa on this repository's Releases page. Apple
 # requires every app to be signed before it installs; you sign this one
 # yourself with your Apple ID (see INSTALL_MOBILE.md).
-name: Build Nexus for iPhone and iPad
+name: Build Lares for iPhone and iPad
 
 on:
   push:
     branches: ['**']
     paths:
-      - 'nexus.html'
+      - 'lares.html'
       - 'app.json'
-      - 'nexus_ios_project/**'
+      - 'lares_ios_project/**'
       - 'tools/**'
       - '.github/workflows/build-ios.yml'
   workflow_dispatch:
@@ -48,8 +48,8 @@ jobs:
           EOF
           # the build number: the version, the day and this repository's run number
           V="$(python3 -c 'import json;print(json.load(open("app.json")).get("version","0.1"))')"
-          echo "NEXUS_BUILD=$V.$(date -u +%Y%m%d).${{ github.run_number }}" >> "$GITHUB_ENV"
-          echo "NEXUS_RUNS_ON=iOS and iPadOS 16.4 or newer" >> "$GITHUB_ENV"
+          echo "LARES_BUILD=$V.$(date -u +%Y%m%d).${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "LARES_RUNS_ON=iOS and iPadOS 16.4 or newer" >> "$GITHUB_ENV"
 
       - name: Tools on this Mac
         run: |
@@ -58,29 +58,29 @@ jobs:
 
       - name: Put the current page into the app, and make the Xcode project
         run: |
-          cp nexus.html nexus_ios_project/Nexus/nexus.html
-          echo "Fingerprint (SHA-256) of the page inside this build: $(shasum -a 256 nexus.html | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
-          cd nexus_ios_project && xcodegen generate
+          cp lares.html lares_ios_project/Lares/lares.html
+          echo "Fingerprint (SHA-256) of the page inside this build: $(shasum -a 256 lares.html | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          cd lares_ios_project && xcodegen generate
 
       - name: Build for the simulator and check the page loads inside the app
-        run: bash nexus_ios_project/simulator_selftest.sh
+        run: bash lares_ios_project/simulator_selftest.sh
 
       - name: Build for iPhone and iPad (unsigned)
-        working-directory: nexus_ios_project
+        working-directory: lares_ios_project
         run: |
           set -o pipefail
-          xcodebuild -project Nexus.xcodeproj -scheme Nexus -configuration Release \
+          xcodebuild -project Lares.xcodeproj -scheme Lares -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > device-build.log 2>&1 \
             || { grep -E "error:" device-build.log | sort -u | head -8 | while IFS= read -r l; do echo "::error::$l"; done; tail -40 device-build.log; exit 1; }
           rm -rf Payload && mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/Nexus.app Payload/
-          test -f Payload/Nexus.app/nexus.html || { echo "::error::the page is not inside the app"; exit 1; }
+          cp -R build/Build/Products/Release-iphoneos/Lares.app Payload/
+          test -f Payload/Lares.app/lares.html || { echo "::error::the page is not inside the app"; exit 1; }
           zip -qry -1 "${APP_FILE}-iPhone-iPad-unsigned.ipa" Payload
           ls -la ./*.ipa
 
       - name: Publish to the Releases page
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/publish_release.sh "iPhone and iPad" "nexus_ios_project/${APP_FILE}-iPhone-iPad-unsigned.ipa" "${APP_FILE}-iPhone-iPad-unsigned.ipa"
+        run: bash tools/publish_release.sh "iPhone and iPad" "lares_ios_project/${APP_FILE}-iPhone-iPad-unsigned.ipa" "${APP_FILE}-iPhone-iPad-unsigned.ipa"

@@ -1,23 +1,23 @@
-// NEXUS  |  Copyright (c) 2026 Yannie D. Forest. All rights reserved.
+// LARES  |  Copyright (c) 2026 Yannie D. Forest. All rights reserved.
 // NO LICENCE IS GRANTED. See LICENCE.txt.
 //
-// The window Nexus runs in on iPhone and iPad. The whole app is the bundled
-// page nexus.html, served from nexus://app/ (a private address of the app's
+// The window Lares runs in on iPhone and iPad. The whole app is the bundled
+// page lares.html, served from nexus://app/ (a private address of the app's
 // own, so the page keeps its settings as it would on a web address). Nothing
 // is fetched from the network, and the page is given nothing else.
 
 import UIKit
 import WebKit
 
-/// Serves the app's bundled page at nexus://app/nexus.html, and nothing else.
+/// Serves the app's bundled page at nexus://app/lares.html, and nothing else.
 final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "nexus"
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }
         let path = url.path
-        guard path.isEmpty || path == "/" || path == "/nexus.html",
-              let file = Bundle.main.url(forResource: "nexus", withExtension: "html"),
+        guard path.isEmpty || path == "/" || path == "/lares.html",
+              let file = Bundle.main.url(forResource: "lares", withExtension: "html"),
               let data = try? Data(contentsOf: file) else {
             task.didFailWithError(NSError(domain: NSURLErrorDomain, code: NSURLErrorFileDoesNotExist))
             return
@@ -105,7 +105,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        if let url = URL(string: "\(AppSchemeHandler.scheme)://app/nexus.html") {
+        if let url = URL(string: "\(AppSchemeHandler.scheme)://app/lares.html") {
             webView.load(URLRequest(url: url))
         }
     }
@@ -146,7 +146,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 setAppearance(dark: (d["dark"] as? Bool) ?? false, back: (d["bg"] as? String) ?? "")
             }
         case "nxTest":
-            print("NEXUS_SELFTEST PAGE \(message.body)")
+            print("LARES_SELFTEST PAGE \(message.body)")
             if probeView == nil, probeBases == nil { probeOrigins() }
         case "nxProbe":
             probeResults.append((message.body as? String) ?? "{}")
@@ -208,7 +208,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard let v = probeView, var bases = probeBases else { return }
         probeTurn += 1
         if bases.isEmpty {
-            print("NEXUS_SELFTEST ORIGINS [\(probeResults.joined(separator: ","))]")
+            print("LARES_SELFTEST ORIGINS [\(probeResults.joined(separator: ","))]")
             v.removeFromSuperview()
             probeView = nil
             return
@@ -256,7 +256,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         present(a, animated: true)
     }
 
-    // Given to the page before its own code runs: it is inside the Nexus app (so its sound leaves the sound session to
+    // Given to the page before its own code runs: it is inside the Lares app (so its sound leaves the sound session to
     // the app, and a press is felt through nxTouch), and it says its theme whenever it changes.
     static let startJS = """
     (function(){window.__nexusApp="ios";window.__nxErrors=[];

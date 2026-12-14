@@ -1,9 +1,9 @@
 # made by the builds; never committed
-nexus_ios_project/Nexus.xcodeproj/
-nexus_ios_project/build/
-nexus_ios_project/build-sim/
-nexus_ios_project/Payload/
-nexus_ios_project/*.ipa
-nexus_ios_project/*.log
+lares_ios_project/Lares.xcodeproj/
+lares_ios_project/build/
+lares_ios_project/build-sim/
+lares_ios_project/Payload/
+lares_ios_project/*.ipa
+lares_ios_project/*.log
 # the page is copied in from the top of the repository by the build
-nexus_ios_project/Nexus/nexus.html
+lares_ios_project/Lares/lares.html
