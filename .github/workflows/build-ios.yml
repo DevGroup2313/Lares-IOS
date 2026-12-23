@@ -21,6 +21,9 @@ on:
 
 permissions:
   contents: write
+  # GitHub's own signed record of which build made each file (from 0.12)
+  id-token: write
+  attestations: write
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -56,6 +59,9 @@ jobs:
           xcodebuild -version
           brew install xcodegen
 
+      - name: The page's own rules name every script it holds
+        run: python3 tools/seal_page.py --check
+
       - name: Put the current page into the app, and make the Xcode project
         run: |
           cp lares.html lares_ios_project/Lares/lares.html
@@ -79,6 +85,11 @@ jobs:
           test -f Payload/Lares.app/lares.html || { echo "::error::the page is not inside the app"; exit 1; }
           zip -qry -1 "${APP_FILE}-iPhone-iPad-unsigned.ipa" Payload
           ls -la ./*.ipa
+
+      - name: GitHub's record of the build that made this file
+        uses: actions/attest@v4
+        with:
+          subject-path: lares_ios_project/${{ env.APP_FILE }}-iPhone-iPad-unsigned.ipa
 
       - name: Publish to the Releases page
         env:

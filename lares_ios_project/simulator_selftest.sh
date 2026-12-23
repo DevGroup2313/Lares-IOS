@@ -59,18 +59,22 @@ import json, sys
 r = json.loads(sys.stdin.read().strip())
 import os
 c = r.get("crypto") or {}
-need = ("secure", "subtle", "storage", "aes", "raw", "ecdsa", "pkcs8", "reimport", "spki")
+need = ("secure", "subtle", "storage", "aes", "raw", "ecdsa", "pkcs8", "reimport", "spki", "ecdh", "hkdf")
+here = ("argon", "noscript", "nofetch", "walk")
 yes = lambda o, k: "yes" if o.get(k) is True else "NO"
 def needs(o):
     return ("a secure context %s; the browser\x27s cryptography %s; storage %s; PBKDF2 and AES-GCM %s (100,000 rounds in %s ms); "
             "a key of 32 bytes %s; ECDSA P-256 %s, its key exported %s, taken back %s, its public half %s%s"
             % (yes(o, "secure"), yes(o, "subtle"), yes(o, "storage"), yes(o, "aes"), o.get("ms", "?"), yes(o, "raw"), yes(o, "ecdsa"),
                yes(o, "pkcs8"), yes(o, "reimport"), yes(o, "spki"), ("; error: " + o["error"]) if o.get("error") else ""))
-cok = all(c.get(k) is True for k in need)
+cok = all(c.get(k) is True for k in need + here)
 ok = r.get("title") == "Lares" and r.get("sound") and r.get("drawing") and r.get("app") == "ios" and cok
 print("### iPhone simulator test %s" % ("passed: the page loaded inside the app, with what the sign-in needs" if ok else "FAILED"))
 print("* Title %s; sounds %s; drawings %s; told it is in the app: %s; %s characters" % (r.get("title"), r.get("sound"), r.get("drawing"), r.get("app"), r.get("chars")))
 print("* What the sign-in needs, at %s: %s" % (c.get("href", "?"), needs(c)))
+print("* From 0.12: ECDH %s; HKDF %s; Argon2id\x27s known answer %s (19 MB worked through twice in %s ms); a worker of its own: %s" % (yes(c, "ecdh"), yes(c, "hkdf"), yes(c, "argon"), c.get("argonms", "?"), yes(c, "worker")))
+print("* The page\x27s own rules: a script put into it does not run %s; no address is asked %s" % (yes(c, "noscript"), yes(c, "nofetch")))
+print("* A household made at the door, and something kept in a room and read again: %s, with %s, holding the keys %s, in %s ms" % (yes(c, "walk") if isinstance(c.get("walk"), bool) else c.get("walk", "NO"), c.get("kdf", "?"), c.get("held", "?"), c.get("walkms", "?")))
 try:
     for o in json.loads(os.environ.get("NX_ORIGINS") or "[]"):
         print("* The same on a blank page at %s: %s" % (o.get("href", "?"), needs(o)))
