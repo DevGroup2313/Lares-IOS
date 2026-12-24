@@ -25,7 +25,8 @@ for runtime, items in devs.items():
     if "iOS" not in runtime:
         continue
     for d in items:
-        if d.get("isAvailable") and d["name"].startswith("iPhone"):
+        # one with Face ID where there is one: the iPhone SE has a finger reader
+        if d.get("isAvailable") and d["name"].startswith("iPhone") and (best is None or " SE" not in d["name"]):
             best = d["udid"]
 print(best or "")')
 [ -n "$UDID" ] || { echo "::error::no iPhone simulator is available on this runner"; exit 1; }
@@ -33,7 +34,7 @@ echo "Simulator: $UDID"
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl install "$UDID" "$APP" || { echo "::error::the app did not install in the simulator"; exit 1; }
-# from 0.15: a face enrolled in this simulator, and Lares let use it, as a person would allow it once
+# from 0.15: a face (or a finger) enrolled in this simulator, and Lares let use it, as a person would allow it once
 xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
 xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit.enrollmentChanged
 TCC="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/TCC/TCC.db"
@@ -44,13 +45,14 @@ LAUNCH=$!
 SEEN=0
 for i in $(seq 1 240); do
   if grep -q "LARES_SELFTEST PAGE" selftest.log 2>/dev/null; then break; fi
-  # each time Lares asks for the face, the right one is shown
+  # each time Lares asks for the face or the finger, the right one is shown
   NOW=$(grep -c "LARES_SELFTEST ASKS" selftest.log 2>/dev/null || true)
   if [ "${NOW:-0}" -gt "$SEEN" ]; then
     SEEN=$NOW
     sleep 2
     xcrun simctl io "$UDID" screenshot asks.png > /dev/null 2>&1 || true
     xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match
+    xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.fingerTouch.match
   fi
   sleep 1
 done
@@ -94,8 +96,8 @@ print("* The page\x27s own rules: a script put into it does not run %s; no addre
 print("* A household made at the door, and something kept in a room and read again: %s, with %s, holding the keys %s, in %s ms" % (yes(c, "walk") if isinstance(c.get("walk"), bool) else c.get("walk", "NO"), c.get("kdf", "?"), c.get("held", "?"), c.get("walkms", "?")))
 print("* From 0.13, a recovery sheet made in the app, and the space opened again by the ten words and the sheet together: %s, in %s ms" % (yes(c, "sheet"), c.get("sheetms", "?")))
 print("* From 0.15, the security chip, as the simulator has it: %s; it can ask for: %s; someone who opens straight away, their key sealed by it: %s" % ("answers" if st.get("on") else "NONE", st.get("by", "?"), yes(c, "quiet") if st.get("on") else "not tried"))
-print("* Face ID asked for beside the passkey: %s%s" % (yes(c, "here"), "" if c.get("here") else " (" + str(c.get("heresaid") or c.get("error") or "not reached") + ")"))
-if st.get("on") and not c.get("here"): print("::warning::Face ID beside the passkey was not tried to its end in the simulator", file=sys.stderr)
+print("* Its face or finger asked for beside the passkey: %s; asked again later, it opens: %s%s" % (yes(c, "here"), yes(c, "again"), "" if c.get("again") else " (" + str(c.get("againsaid") or c.get("heresaid") or c.get("error") or "not reached") + ")"))
+if st.get("on") and not c.get("again"): print("::warning::The face or finger beside the passkey was not tried to its end in the simulator", file=sys.stderr)
 try:
     for o in json.loads(os.environ.get("NX_ORIGINS") or "[]"):
         print("* The same on a blank page at %s: %s" % (o.get("href", "?"), needs(o)))
