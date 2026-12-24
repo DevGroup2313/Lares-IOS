@@ -96,7 +96,7 @@ print("* The page\x27s own rules: a script put into it does not run %s; no addre
 print("* A household made at the door, and something kept in a room and read again: %s, with %s, holding the keys %s, in %s ms" % (yes(c, "walk") if isinstance(c.get("walk"), bool) else c.get("walk", "NO"), c.get("kdf", "?"), c.get("held", "?"), c.get("walkms", "?")))
 print("* From 0.13, a recovery sheet made in the app, and the space opened again by the ten words and the sheet together: %s, in %s ms" % (yes(c, "sheet"), c.get("sheetms", "?")))
 print("* From 0.15, the security chip, as the simulator has it: %s; it can ask for: %s; someone who opens straight away, their key sealed by it: %s" % ("answers" if st.get("on") else "NONE", st.get("by", "?"), yes(c, "quiet") if st.get("on") else "not tried"))
-print("* Its face or finger asked for beside the passkey: %s; asked again later, it opens: %s%s" % (yes(c, "here"), yes(c, "again"), "" if c.get("again") else " (" + str(c.get("againsaid") or c.get("heresaid") or c.get("error") or "not reached") + ")"))
+print("* Its face or finger asked for beside the passkey: %s; asked again later, it opens: %s%s (a simulator makes no key that asks, so a quiet one stands in: this shows the question and all that follows, not the chip\x27s own refusal)" % (yes(c, "here"), yes(c, "again"), "" if c.get("again") else " (" + str(c.get("againsaid") or c.get("heresaid") or c.get("error") or "not reached") + ")"))
 if st.get("on") and not c.get("again"): print("::warning::The face or finger beside the passkey was not tried to its end in the simulator", file=sys.stderr)
 try:
     for o in json.loads(os.environ.get("NX_ORIGINS") or "[]"):

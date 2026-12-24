@@ -8,9 +8,7 @@
 // under a finger, the colour round the page, and (from 0.15) to have a few bytes
 // sealed and opened by this device's own security chip (Enclave.swift).
 
-import CryptoKit
 import LocalAuthentication
-import Security
 import UIKit
 import WebKit
 
@@ -212,9 +210,6 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         // the cloud build starts the app in the iPhone simulator with -nexus_selftest: the page reports what it holds
         if ProcessInfo.processInfo.arguments.contains("-nexus_selftest"), !selfTestStarted {
             selfTestStarted = true
-            #if targetEnvironment(simulator)
-            Store.tries()
-            #endif
             webView.evaluateJavaScript(WebViewController.selfTestJS, completionHandler: nil)
         }
     }
@@ -330,6 +325,13 @@ private enum Store {
     /// One thing at a time: the chip's own question stands on the screen while it waits.
     private static let line = DispatchQueue(label: "lares.enclave")
 
+    #if targetEnvironment(simulator)
+    /// A simulator makes no key that asks ("This call is not supported on iOS Simulator", code -1020). There a quiet key
+    /// stands in for it, with the system's plain question before it: its test shows the question and all that follows, and
+    /// says nothing of the chip's own refusal. No real device has these lines.
+    private static var standIns = Set<Data>()
+    #endif
+
     /// How this device can ask, looked at anew each time: the face or finger if one is enrolled, else its code.
     private static func asks() -> (by: String, way: Enclave.Way)? {
         let c = LAContext()
@@ -363,7 +365,13 @@ private enum Store {
                         guard let a = asks() else { throw Enclave.Why("unset") }
                         (by, way) = (a.by, a.way)
                     }
-                    answer(["b": try Enclave.seal(d, way).base64EncodedString(), "by": by])
+                    #if targetEnvironment(simulator)
+                    let b = try Enclave.seal(d, .quiet)
+                    if way != .quiet { standIns.insert(b) }
+                    #else
+                    let b = try Enclave.seal(d, way)
+                    #endif
+                    answer(["b": b.base64EncodedString(), "by": by])
                 } catch { answer(["why": why(error)]) }
             }
         case "open":
@@ -375,21 +383,22 @@ private enum Store {
                     asked?.invalidate()
                 }
             }
+            #if targetEnvironment(simulator)
+            if line.sync(execute: { standIns.contains(b) }) {
+                let asked = LAContext()
+                asked.localizedFallbackTitle = ""
+                print("LARES_SELFTEST ASKS")
+                asked.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: say) { ok, error in
+                    if ok { give(asked) } else { answer(["why": why(error)]) }
+                }
+                return
+            }
+            #endif
             guard way != .quiet else { give(nil); return }
             guard asks() != nil, let rule = try? Enclave.rule(way) else { answer(["why": "changed"]); return }
             let asked = LAContext()
             asked.localizedFallbackTitle = ""
-            if ProcessInfo.processInfo.arguments.contains("-nexus_selftest") { print("LARES_SELFTEST ASKS") }
             asked.evaluateAccessControl(rule, operation: .useKeyKeyExchange, localizedReason: say) { ok, error in
-                #if targetEnvironment(simulator)
-                // where a simulator does not know this question, the plain one stands in for it. No real device has these lines
-                if !ok, why(error) == "odd" {
-                    asked.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: say) { ok, error in
-                        if ok { give(asked) } else { answer(["why": why(error)]) }
-                    }
-                    return
-                }
-                #endif
                 if ok { give(asked) } else { answer(["why": why(error)]) }
             }
         case "forget":
@@ -403,7 +412,7 @@ private enum Store {
     /// The system's reasons, in the few codes the page has words for.
     private static func why(_ error: Error?) -> String {
         #if targetEnvironment(simulator)
-        print("LARES_SELFTEST REFUSED", short(error))
+        print("LARES_SELFTEST REFUSED", "\(error.map { $0 as NSError }?.description ?? "without a reason")".replacingOccurrences(of: "\n", with: " "))
         #endif
         if let e = error as? Enclave.Why { return e.code }
         if let e = error as? LAError {
@@ -419,26 +428,4 @@ private enum Store {
         // the chip itself refused: its key was made for another face, another device, or before this one was set up anew
         return "changed"
     }
-
-    #if targetEnvironment(simulator)
-    private static func short(_ error: Error?) -> String {
-        guard let error = error else { return "without a reason" }
-        return "\(error as NSError)".replacingOccurrences(of: "\n", with: " ")
-    }
-
-    /// In the simulator only: which keys its chip makes at all, so that a limit of the simulator can be told from a fault of Lares'.
-    static func tries() {
-        line.async {
-            for (kept, when) in [("unlocked", kSecAttrAccessibleWhenUnlockedThisDeviceOnly), ("with a code set", kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly)] {
-                for (asks, flags) in [("quiet", [.privateKeyUsage]), ("code", [.privateKeyUsage, .devicePasscode]), ("own", [.privateKeyUsage, .biometryCurrentSet])] as [(String, SecAccessControlCreateFlags)] {
-                    var said = "no such rule"
-                    if let rule = SecAccessControlCreateWithFlags(nil, when, flags, nil) {
-                        do { _ = try SecureEnclave.P256.KeyAgreement.PrivateKey(accessControl: rule); said = "made" } catch { said = short(error) }
-                    }
-                    print("LARES_SELFTEST CHIP a key that asks: \(asks); kept: \(kept): \(said)")
-                }
-            }
-        }
-    }
-    #endif
 }

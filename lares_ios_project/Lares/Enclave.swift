@@ -45,11 +45,7 @@ enum Enclave {
         case .code: flags = [.privateKeyUsage, .devicePasscode]
         case .own: flags = [.privateKeyUsage, .biometryCurrentSet]
         }
-        var when = way == .quiet ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly : kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-        #if targetEnvironment(simulator)
-        // a simulated iPhone has no code, and Apple keeps nothing of that class on a device without one. No real device has this line
-        when = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        #endif
+        let when = way == .quiet ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly : kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
         guard let rule = SecAccessControlCreateWithFlags(nil, when, flags, nil) else { throw Why("odd") }
         return rule
     }
