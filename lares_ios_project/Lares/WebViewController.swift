@@ -161,7 +161,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard from.isMainFrame, from.securityOrigin.protocol == AppSchemeHandler.scheme, from.securityOrigin.host == "app",
                   message.webView === webView, let d = message.body as? [String: Any], let op = d["op"] as? String,
                   let n = d["n"] as? Int else { return }
-            vault(op, d["arg"] as? [String: Any] ?? [:]) { [weak self] answer in self?.tell(n, answer) }
+            Store.ask(op, d["arg"] as? [String: Any] ?? [:], UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") { [weak self] answer in self?.tell(n, answer) }
         case "nxTest":
             print("LARES_SELFTEST PAGE \(message.body)")
             if probeView == nil, probeBases == nil { probeOrigins() }
@@ -173,89 +173,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
-    // MARK: the device's own security chip (from 0.15)
-
-    /// One thing at a time: the chip's own question stands on the screen while it waits.
-    private static let chipQueue = DispatchQueue(label: "lares.enclave")
-
-    /// How this device can ask, looked at anew each time: the face or finger if one is enrolled, else its code.
-    private static func asks() -> (by: String, way: Enclave.Way)? {
-        let c = LAContext()
-        var no: NSError?
-        // shut after too many tries, a face or finger is still the way: the person is told how to open it again
-        if c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &no) || no?.code == LAError.biometryLockout.rawValue {
-            if c.biometryType == .faceID { return ("face", .own) }
-            if c.biometryType == .touchID { return ("touch", .own) }
-        }
-        return c.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) ? ("code", .code) : nil
-    }
-
-    private func vault(_ op: String, _ arg: [String: Any], _ done: @escaping ([String: Any]) -> Void) {
-        func answer(_ o: [String: Any]) { DispatchQueue.main.async { done(o) } }
-        let what = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-        func bytes(_ name: String, _ most: Int) -> Data? {
-            guard let t = arg[name] as? String, let d = Data(base64Encoded: t), !d.isEmpty, d.count <= most else { return nil }
-            return d
-        }
-        switch op {
-        case "look":
-            WebViewController.chipQueue.async {
-                answer(["on": Enclave.works, "kind": "enclave", "hard": true, "by": WebViewController.asks()?.by ?? "unset", "what": what])
-            }
-        case "seal":
-            guard let d = bytes("d", 4096) else { answer(["why": "odd"]); return }
-            let ask = arg["ask"] as? Bool ?? false
-            WebViewController.chipQueue.async {
-                do {
-                    var by = "quiet", way = Enclave.Way.quiet
-                    if ask {
-                        guard let a = WebViewController.asks() else { throw Enclave.Why("unset") }
-                        (by, way) = (a.by, a.way)
-                    }
-                    answer(["b": try Enclave.seal(d, way).base64EncodedString(), "by": by])
-                } catch { answer(["why": WebViewController.why(error)]) }
-            }
-        case "open":
-            guard let b = bytes("b", 16384), let way = try? Enclave.way(of: b) else { answer(["why": "odd"]); return }
-            let say = arg["say"] as? String == "add" ? "Seal your space with this \(what)" : "Open your space"
-            func give(_ asked: LAContext?) {
-                WebViewController.chipQueue.async {
-                    do { answer(["d": try Enclave.open(b, asked).base64EncodedString()]) } catch { answer(["why": WebViewController.why(error)]) }
-                    asked?.invalidate()
-                }
-            }
-            guard way != .quiet else { give(nil); return }
-            guard WebViewController.asks() != nil, let rule = try? Enclave.rule(way) else { answer(["why": "changed"]); return }
-            let asked = LAContext()
-            asked.localizedFallbackTitle = ""
-            if ProcessInfo.processInfo.arguments.contains("-nexus_selftest") { print("LARES_SELFTEST ASKS") }
-            asked.evaluateAccessControl(rule, operation: .useKeyKeyExchange, localizedReason: say) { ok, error in
-                if ok { give(asked) } else { answer(["why": WebViewController.why(error)]) }
-            }
-        case "forget":
-            // the chip keeps nothing of Lares': what it sealed is gone once the page lets it go
-            answer([:])
-        default:
-            answer(["why": "odd"])
-        }
-    }
-
-    /// The system's reasons, in the few codes the page has words for.
-    private static func why(_ error: Error?) -> String {
-        if let e = error as? Enclave.Why { return e.code }
-        if let e = error as? LAError {
-            switch e.code {
-            case .userCancel, .systemCancel, .appCancel, .userFallback, .notInteractive, .invalidContext: return "cancel"
-            case .authenticationFailed: return "no"
-            case .biometryLockout: return "shut"
-            case .passcodeNotSet: return "unset"
-            case .biometryNotEnrolled, .biometryNotAvailable: return "changed"
-            default: return "odd"
-            }
-        }
-        // the chip itself refused: its key was made for another face, another device, or before this one was set up anew
-        return "changed"
-    }
+    // MARK: the page's answers from the device's own security chip (from 0.15)
 
     private func tell(_ n: Int, _ answer: [String: Any]) {
         guard let url = webView.url, url.scheme == AppSchemeHandler.scheme, url.host == "app",
@@ -399,4 +317,89 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     window.webkit.messageHandlers.nxProbe.postMessage(JSON.stringify(o));return;}setTimeout(wait,200);})();
     </script>
     """
+}
+
+/// What the page asks of the device's own security chip (from 0.15), and the device's question before it answers. Apart
+/// from the window, for the chip works on a thread of its own; every answer is given on the screen's.
+private enum Store {
+    /// One thing at a time: the chip's own question stands on the screen while it waits.
+    private static let line = DispatchQueue(label: "lares.enclave")
+
+    /// How this device can ask, looked at anew each time: the face or finger if one is enrolled, else its code.
+    private static func asks() -> (by: String, way: Enclave.Way)? {
+        let c = LAContext()
+        var no: NSError?
+        // shut after too many tries, a face or finger is still the way: the person is told how to open it again
+        if c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &no) || no?.code == LAError.biometryLockout.rawValue {
+            if c.biometryType == .faceID { return ("face", .own) }
+            if c.biometryType == .touchID { return ("touch", .own) }
+        }
+        return c.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) ? ("code", .code) : nil
+    }
+
+    static func ask(_ op: String, _ arg: [String: Any], _ what: String, _ done: @escaping ([String: Any]) -> Void) {
+        func answer(_ o: [String: Any]) { DispatchQueue.main.async { done(o) } }
+        func bytes(_ name: String, _ most: Int) -> Data? {
+            guard let t = arg[name] as? String, let d = Data(base64Encoded: t), !d.isEmpty, d.count <= most else { return nil }
+            return d
+        }
+        switch op {
+        case "look":
+            line.async {
+                answer(["on": Enclave.works, "kind": "enclave", "hard": true, "by": asks()?.by ?? "unset", "what": what])
+            }
+        case "seal":
+            guard let d = bytes("d", 4096) else { answer(["why": "odd"]); return }
+            let ask = arg["ask"] as? Bool ?? false
+            line.async {
+                do {
+                    var by = "quiet", way = Enclave.Way.quiet
+                    if ask {
+                        guard let a = asks() else { throw Enclave.Why("unset") }
+                        (by, way) = (a.by, a.way)
+                    }
+                    answer(["b": try Enclave.seal(d, way).base64EncodedString(), "by": by])
+                } catch { answer(["why": why(error)]) }
+            }
+        case "open":
+            guard let b = bytes("b", 16384), let way = try? Enclave.way(of: b) else { answer(["why": "odd"]); return }
+            let say = arg["say"] as? String == "add" ? "Seal your space with this \(what)" : "Open your space"
+            func give(_ asked: LAContext?) {
+                line.async {
+                    do { answer(["d": try Enclave.open(b, asked).base64EncodedString()]) } catch { answer(["why": why(error)]) }
+                    asked?.invalidate()
+                }
+            }
+            guard way != .quiet else { give(nil); return }
+            guard asks() != nil, let rule = try? Enclave.rule(way) else { answer(["why": "changed"]); return }
+            let asked = LAContext()
+            asked.localizedFallbackTitle = ""
+            if ProcessInfo.processInfo.arguments.contains("-nexus_selftest") { print("LARES_SELFTEST ASKS") }
+            asked.evaluateAccessControl(rule, operation: .useKeyKeyExchange, localizedReason: say) { ok, error in
+                if ok { give(asked) } else { answer(["why": why(error)]) }
+            }
+        case "forget":
+            // the chip keeps nothing of Lares': what it sealed is gone once the page lets it go
+            answer([:])
+        default:
+            answer(["why": "odd"])
+        }
+    }
+
+    /// The system's reasons, in the few codes the page has words for.
+    private static func why(_ error: Error?) -> String {
+        if let e = error as? Enclave.Why { return e.code }
+        if let e = error as? LAError {
+            switch e.code {
+            case .userCancel, .systemCancel, .appCancel, .userFallback, .notInteractive, .invalidContext: return "cancel"
+            case .authenticationFailed: return "no"
+            case .biometryLockout: return "shut"
+            case .passcodeNotSet: return "unset"
+            case .biometryNotEnrolled, .biometryNotAvailable: return "changed"
+            default: return "odd"
+            }
+        }
+        // the chip itself refused: its key was made for another face, another device, or before this one was set up anew
+        return "changed"
+    }
 }
