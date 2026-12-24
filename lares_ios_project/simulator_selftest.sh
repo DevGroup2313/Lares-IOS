@@ -33,11 +33,26 @@ echo "Simulator: $UDID"
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl install "$UDID" "$APP" || { echo "::error::the app did not install in the simulator"; exit 1; }
+# from 0.15: a face enrolled in this simulator, and Lares let use it, as a person would allow it once
+xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+TCC="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/TCC/TCC.db"
+sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('kTCCServiceFaceID', '$APP_ID', 0, 2, 2, 1, 'UNUSED', 0);" \
+  || echo "The simulator did not take the answer to Face ID's first question beforehand."
 xcrun simctl launch --console-pty "$UDID" "$APP_ID" -nexus_selftest > selftest.log 2>&1 &
 LAUNCH=$!
-for i in $(seq 1 60); do
+SEEN=0
+for i in $(seq 1 240); do
   if grep -q "LARES_SELFTEST PAGE" selftest.log 2>/dev/null; then break; fi
-  sleep 3
+  # each time Lares asks for the face, the right one is shown
+  NOW=$(grep -c "LARES_SELFTEST ASKS" selftest.log 2>/dev/null || true)
+  if [ "${NOW:-0}" -gt "$SEEN" ]; then
+    SEEN=$NOW
+    sleep 2
+    xcrun simctl io "$UDID" screenshot asks.png > /dev/null 2>&1 || true
+    xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match
+  fi
+  sleep 1
 done
 # then the same check at other addresses, in a hidden window (from 0.8)
 for i in $(seq 1 50); do
@@ -68,7 +83,9 @@ def needs(o):
             % (yes(o, "secure"), yes(o, "subtle"), yes(o, "storage"), yes(o, "aes"), o.get("ms", "?"), yes(o, "raw"), yes(o, "ecdsa"),
                yes(o, "pkcs8"), yes(o, "reimport"), yes(o, "spki"), ("; error: " + o["error"]) if o.get("error") else ""))
 cok = all(c.get(k) is True for k in need + here)
-ok = r.get("title") == "Lares" and r.get("sound") and r.get("drawing") and r.get("app") == "ios" and cok
+st = c.get("store") or {}
+sok = not st.get("on") or c.get("quiet") is True
+ok = r.get("title") == "Lares" and r.get("sound") and r.get("drawing") and r.get("app") == "ios" and cok and sok
 print("### iPhone simulator test %s" % ("passed: the page loaded inside the app, with what the sign-in needs" if ok else "FAILED"))
 print("* Title %s; sounds %s; drawings %s; told it is in the app: %s; %s characters" % (r.get("title"), r.get("sound"), r.get("drawing"), r.get("app"), r.get("chars")))
 print("* What the sign-in needs, at %s: %s" % (c.get("href", "?"), needs(c)))
@@ -76,6 +93,9 @@ print("* From 0.12: ECDH %s; HKDF %s; Argon2id\x27s known answer %s (19 MB worke
 print("* The page\x27s own rules: a script put into it does not run %s; no address is asked %s" % (yes(c, "noscript"), yes(c, "nofetch")))
 print("* A household made at the door, and something kept in a room and read again: %s, with %s, holding the keys %s, in %s ms" % (yes(c, "walk") if isinstance(c.get("walk"), bool) else c.get("walk", "NO"), c.get("kdf", "?"), c.get("held", "?"), c.get("walkms", "?")))
 print("* From 0.13, a recovery sheet made in the app, and the space opened again by the ten words and the sheet together: %s, in %s ms" % (yes(c, "sheet"), c.get("sheetms", "?")))
+print("* From 0.15, the security chip, as the simulator has it: %s; it can ask for: %s; someone who opens straight away, their key sealed by it: %s" % ("answers" if st.get("on") else "NONE", st.get("by", "?"), yes(c, "quiet") if st.get("on") else "not tried"))
+print("* Face ID asked for beside the passkey: %s%s" % (yes(c, "here"), "" if c.get("here") else " (" + str(c.get("heresaid") or c.get("error") or "not reached") + ")"))
+if st.get("on") and not c.get("here"): print("::warning::Face ID beside the passkey was not tried to its end in the simulator", file=sys.stderr)
 try:
     for o in json.loads(os.environ.get("NX_ORIGINS") or "[]"):
         print("* The same on a blank page at %s: %s" % (o.get("href", "?"), needs(o)))
