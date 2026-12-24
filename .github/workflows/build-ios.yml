@@ -71,15 +71,6 @@ jobs:
       - name: Build for the simulator and check the page loads inside the app
         run: bash lares_ios_project/simulator_selftest.sh
 
-      - name: The simulator's screen as Face ID was asked for (an invented person)
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: face-id-asked
-          path: lares_ios_project/asks.png
-          if-no-files-found: ignore
-          retention-days: 1
-
       - name: Build for iPhone and iPad (unsigned)
         working-directory: lares_ios_project
         run: |

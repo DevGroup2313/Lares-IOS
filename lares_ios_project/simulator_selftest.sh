@@ -50,7 +50,6 @@ for i in $(seq 1 240); do
   if [ "${NOW:-0}" -gt "$SEEN" ]; then
     SEEN=$NOW
     sleep 2
-    xcrun simctl io "$UDID" screenshot asks.png > /dev/null 2>&1 || true
     xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match
     xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.fingerTouch.match
   fi
